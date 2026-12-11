@@ -7,4 +7,10 @@ describe('Nuxt page extraction', () => {
     expect(extractVueRoutes('src/pages/about.vue').nodes.map(node => node.name)).toEqual(['/about']);
     expect(extractVueRoutes('otherpages/about.vue').nodes).toEqual([]);
   });
+
+  it('maps index pages to their directory root', () => {
+    expect(extractVueRoutes('pages/index.vue').nodes.map(node => node.name)).toEqual(['/']);
+    expect(extractVueRoutes('src/pages/index.vue').nodes.map(node => node.name)).toEqual(['/']);
+    expect(extractVueRoutes('pages/account/index.vue').nodes.map(node => node.name)).toEqual(['/account']);
+  });
 });
