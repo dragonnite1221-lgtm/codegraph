@@ -131,38 +131,68 @@ export function removeTomlTable(
 }
 
 /**
- * Locate the byte index of a header line (`[foo.bar]`) when it
- * appears at the start of a line. Returns -1 if not found.
+ * Yield headers outside value arrays and multi-line strings. A bracketed line
+ * in a value is content, even when it looks like a valid table header.
  */
-function findHeaderIndex(content: string, headerLine: string): number {
-  // Match at BOL or right after a newline, tolerating leading whitespace — TOML
-  // permits indentation before a table header, so an indented existing block
-  // must still be found (otherwise we'd append a duplicate table).
-  const escaped = headerLine.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const bol = new RegExp('^[ \\t]*' + escaped, 'm');
-  const m = bol.exec(content);
-  if (!m || m.index === undefined) return -1;
-  return m.index;
+function* tableHeaders(content: string): Generator<{ index: number; header: string }> {
+  // Quoted key components can contain brackets or a comment marker.
+  const key = /(?:"(?:\\[^\r\n]|[^"\\])*"|'[^']*'|[A-Za-z0-9_-]+)/.source;
+  const path = key + '(?:[ \\t]*\\.[ \\t]*' + key + ')*';
+  const headerLine = new RegExp('^[ \\t]*(\\[\\[[ \\t]*' + path + '[ \\t]*\\]\\]|\\[[ \\t]*' + path + '[ \\t]*\\])[ \\t]*(?:#.*)?\\r?$');
+  let arrayDepth = 0;
+  let quote: '"' | "'" | '' = '';
+  let multiline = false;
+
+  for (let start = 0; start < content.length;) {
+    const next = content.indexOf('\n', start);
+    const end = next < 0 ? content.length : next;
+    const line = content.slice(start, end);
+    if (!quote && arrayDepth === 0) {
+      const match = headerLine.exec(line);
+      if (match) {
+        yield { index: start, header: match[1] };
+        start = end + 1;
+        continue;
+      }
+    }
+    for (let cursor = 0; cursor < line.length; cursor++) {
+      const ch = line[cursor];
+      if (quote) {
+        if (quote === '"' && ch === '\\') { cursor++; continue; }
+        if (ch !== quote) continue;
+        if (multiline && line.slice(cursor, cursor + 3) !== quote.repeat(3)) continue;
+        if (multiline) while (line[cursor + 1] === quote) cursor++;
+        quote = '';
+        multiline = false;
+      } else if (ch === '#') {
+        break;
+      } else if (ch === '"' || ch === "'") {
+        quote = ch;
+        multiline = line.slice(cursor, cursor + 3) === ch.repeat(3);
+        if (multiline) cursor += 2;
+      } else if (ch === '[') {
+        arrayDepth++;
+      } else if (ch === ']') {
+        arrayDepth = Math.max(0, arrayDepth - 1);
+      }
+    }
+    if (!multiline) quote = '';
+    start = end + 1;
+  }
 }
 
-/**
- * Find the byte index of the next top-level `[...]` or `[[...]]` table header
- * starting from `from`, or
- * return content length when none.
- */
+/** Find the actual managed table, not a matching line in a value or key prefix. */
+function findHeaderIndex(content: string, headerLine: string): number {
+  for (const { index, header } of tableHeaders(content)) {
+    if (header === headerLine) return index;
+  }
+  return -1;
+}
+
+/** Find the next real table or array-of-tables header, or EOF. */
 function findNextTableHeader(content: string, from: number): number {
-  // Find the start of the next table header line ([...]), tolerating leading
-  // whitespace (TOML permits indentation) so an indented sibling table still
-  // bounds the current block, including array-of-tables ([[...]]).
-  let i = from;
-  while (i < content.length) {
-    const nlIdx = content.indexOf('\n', i);
-    if (nlIdx === -1) return content.length;
-    const lineStart = nlIdx + 1;
-    let j = lineStart;
-    while (content[j] === ' ' || content[j] === '\t') j++;
-    if (content[j] === '[') return lineStart;
-    i = lineStart;
+  for (const { index } of tableHeaders(content)) {
+    if (index >= from) return index;
   }
   return content.length;
 }

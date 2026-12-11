@@ -132,4 +132,32 @@ describe('Installer targets — TOML serializer (Codex backbone)', () => {
     expect(removed.action).toBe('removed');
     expect(removed.content).toBe(sibling);
   });
+
+  it('keeps real siblings when a managed value spans several lines', () => {
+    const header = 'mcp_servers.codegraph';
+    const sibling = '  [[other_agents."name]with#characters"]] # untouched\r\nname = "keep"\r\n';
+    const block = buildTomlTable(header, { command: 'new' });
+    for (const lines of [
+      ['matrix = [', '  [[1, 2], [3, 4]],', ']'],
+      ["notes = '''", '[[literal]]', "'''"],
+      ['notes = """', '[ordinary]', '[[array]]', '"""'],
+    ]) {
+      const existing = '[' + header + ']\r\n' + lines.join('\r\n') + '\r\n\r\n' + sibling;
+      expect(upsertTomlTable(existing, header, block)).toEqual({
+        content: block + '\n\n' + sibling, action: 'replaced',
+      });
+      expect(removeTomlTable(existing, header)).toEqual({ content: sibling, action: 'removed' });
+    }
+  });
+
+  it('does not mistake a matching line in a sibling value for the managed table', () => {
+    const header = 'mcp_servers.codegraph';
+    const prefix = '[other]\nnotes = """\n[mcp_servers.codegraph]\n[[other_agents]]\n"""\n';
+    const block = buildTomlTable(header, { command: 'new' });
+    expect(removeTomlTable(prefix, header)).toEqual({ content: prefix, action: 'not-found' });
+    expect(upsertTomlTable(prefix, header, block)).toEqual({
+      content: prefix.trimEnd() + '\n\n' + block + '\n', action: 'inserted',
+    });
+    expect(removeTomlTable(prefix + '\n[' + header + ']\ncommand = "old"\n', header).content.trimEnd()).toBe(prefix.trimEnd());
+  });
 });
