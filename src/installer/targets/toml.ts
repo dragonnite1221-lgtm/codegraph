@@ -148,9 +148,9 @@ function* tableHeaders(content: string): Generator<{ index: number; header: stri
     const end = next < 0 ? content.length : next;
     const line = content.slice(start, end);
     if (!quote && arrayDepth === 0) {
-      const match = headerLine.exec(line);
-      if (match) {
-        yield { index: start, header: match[1] };
+      const header = headerLine.exec(line)?.[1];
+      if (header !== undefined) {
+        yield { index: start, header };
         start = end + 1;
         continue;
       }
