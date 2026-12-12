@@ -10,6 +10,9 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
+import { atomicWriteFileSync } from './shared-atomic';
+
+export { atomicWriteFileSync };
 
 /**
  * The MCP-server config block codegraph injects. Same shape across
@@ -129,27 +132,6 @@ export function readJsonFileForUpdate(filePath: string): Record<string, any> {
   } catch (err) {
     const backupPath = backupUnparseableFile(filePath);
     throw new JsonParseError(filePath, backupPath, err);
-  }
-}
-
-/**
- * Write a file atomically: write to `<path>.tmp.<pid>`, then rename.
- *
- * Prevents corruption if the process crashes mid-write. The temp
- * file is cleaned up on rename failure.
- */
-export function atomicWriteFileSync(filePath: string, content: string): void {
-  const dir = path.dirname(filePath);
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
-  }
-  const tmpPath = filePath + '.tmp.' + process.pid;
-  try {
-    fs.writeFileSync(tmpPath, content);
-    fs.renameSync(tmpPath, filePath);
-  } catch (err) {
-    try { fs.unlinkSync(tmpPath); } catch { /* ignore */ }
-    throw err;
   }
 }
 
