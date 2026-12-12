@@ -72,8 +72,15 @@ class CursorTarget implements AgentTarget {
   }
 
   detect(loc: Location): DetectionResult {
-    if (loc === 'local') assertLocalCursorPaths();
     const mcpPath = mcpJsonPath(loc);
+    if (loc === 'local') {
+      // Detection runs for every target during install; report a linked
+      // project-local path as "not here" instead of aborting the whole
+      // installer. install/uninstall still refuse it.
+      try { assertLocalCursorPaths(); } catch {
+        return { installed: false, alreadyConfigured: false, configPath: mcpPath };
+      }
+    }
     const config = readJsonFile(mcpPath);
     const alreadyConfigured = !!config.mcpServers?.codegraph;
     // "Installed" heuristic: does ~/.cursor exist (global) or has the

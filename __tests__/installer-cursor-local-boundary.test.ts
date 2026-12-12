@@ -19,7 +19,7 @@ it('refuses project-local Cursor paths through linked directories', () => {
     process.chdir(project);
 
     fs.symlinkSync(outside, path.join(project, '.cursor'), 'dir');
-    expect(() => cursorTarget.detect('local')).toThrow(/symbolic link/);
+    expect(cursorTarget.detect('local')).toMatchObject({ installed: false, alreadyConfigured: false });
     expect(() => writeMcpEntry('local')).toThrow(/symbolic link/);
     expect(() => writeRulesEntry()).toThrow(/symbolic link/);
     expect(fs.readFileSync(externalConfig, 'utf8')).toBe('keep');
