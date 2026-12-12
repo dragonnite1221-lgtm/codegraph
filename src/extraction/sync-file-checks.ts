@@ -33,6 +33,18 @@ export function isPathWithinRoot(rootDir: string, filePath: string): boolean {
   return true;
 }
 
+/** Check newly seen files without reading their contents. */
+export function isIndexableFile(rootDir: string, filePath: string, maxFileSize: number): boolean {
+  const fullPath = validatePathWithinRoot(rootDir, filePath);
+  if (!fullPath) return false;
+  try {
+    const stats = fs.statSync(fullPath);
+    return stats.isFile() && stats.size <= maxFileSize;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Hash + stat a file from a single open file descriptor, so the two are
  * guaranteed to describe the exact same snapshot of the file's bytes.

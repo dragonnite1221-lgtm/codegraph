@@ -50,3 +50,27 @@ posixIt('does not hash an oversized tracked file and removes its stale graph', (
     fs.rmSync(rootDir, { recursive: true, force: true });
   }
 });
+
+posixIt('skips new oversized files and re-admits a candidate once it is small enough', () => {
+  const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-git-size-admission-'));
+  try {
+    initGit(rootDir);
+    const name = 'large.ts';
+    const absolute = path.join(rootDir, name);
+    fs.writeFileSync(absolute, 'x'.repeat(128));
+    const context: SyncOperationsContext = {
+      rootDir,
+      config: { ...DEFAULT_CONFIG, rootDir, exclude: [], maxFileSize: 64 },
+      queries: makeFakeQueries([]),
+      indexFile: async () => { throw new Error('not needed'); },
+    };
+    expect(buildGitSyncPlan(context)?.filesToIndex).not.toContain(name);
+    git(rootDir, 'add', name);
+    git(rootDir, 'commit', '-qm', 'tracked oversized file');
+    expect(buildGitSyncPlan(context)?.filesToIndex).not.toContain(name);
+    fs.writeFileSync(absolute, 'export const ok = 1;');
+    expect(buildGitSyncPlan(context)?.filesToIndex).toContain(name);
+  } finally {
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});

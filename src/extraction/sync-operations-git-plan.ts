@@ -6,7 +6,7 @@
 import type { FileRecord } from '../types';
 import { getGitChangedFiles, getGitVisibleFiles, shouldIncludeFile } from './file-scanner';
 import { findDriftedTrackedFiles, isRacyCapture } from './file-drift';
-import { readContentHashWithStats, isPathWithinRoot } from './sync-file-checks';
+import { readContentHashWithStats, isIndexableFile } from './sync-file-checks';
 import type { SyncOperationsContext, SyncPlan } from './sync-operations';
 
 /**
@@ -119,11 +119,9 @@ export function buildGitSyncPlan(context: SyncOperationsContext): SyncPlan | nul
     }
   }
 
-  // Added (untracked-by-DB) files. indexFile has its own traversal gate
-  // too, but validating here keeps sync bookkeeping consistent with
-  // modified/deleted paths.
+  // Check metadata only: an oversized or missing new candidate is not work to index.
   for (const filePath of [...gitChanges.added, ...newlyVisible]) {
-    if (isPathWithinRoot(context.rootDir, filePath)) {
+    if (isIndexableFile(context.rootDir, filePath, context.config.maxFileSize)) {
       added.push(filePath);
     }
   }
