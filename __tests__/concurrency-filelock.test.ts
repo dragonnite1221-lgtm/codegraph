@@ -63,7 +63,7 @@ describe('FileLock staleness', () => {
     const second = new FileLock(lockPath);
     const probe = vi.spyOn(first as unknown as { isProcessAlive(pid: number): boolean }, 'isProcessAlive');
     probe.mockImplementation(() => {
-      expect(() => second.acquire()).toThrow(/recovery guard/);
+      expect(() => second.acquire()).toThrow(/locked by another process \(lock check in progress\)/);
       expect(fs.readFileSync(lockPath, 'utf-8')).toBe(String(deadPid));
       return false;
     });
@@ -74,6 +74,18 @@ describe('FileLock staleness', () => {
     expect(fs.existsSync(lockPath + '.reclaim')).toBe(false);
     first.release();
     probe.mockRestore();
+  });
+
+  it('reports a crash-left recovery guard with the unlock recovery step', () => {
+    const guard = lockPath + '.reclaim';
+    fs.mkdirSync(guard);
+    ageFile(guard, 60 * 1000);
+    expect(() => new FileLock(lockPath).acquire()).toThrow(/crashed process.*codegraph unlock/);
+    expect(fs.existsSync(guard)).toBe(true);
+    fs.rmdirSync(guard);
+    const lock = new FileLock(lockPath);
+    lock.acquire();
+    lock.release();
   });
 
   it('falls back to age for an unreadable PID: fresh unreadable lock is respected', () => {
