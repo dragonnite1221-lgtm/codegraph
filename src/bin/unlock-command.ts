@@ -25,9 +25,14 @@ export function registerUnlockCommand(program: Command, deps: CommandDeps): void
         }
 
         const lockPath = path.join(getCodeGraphDir(projectPath), 'codegraph.lock');
+        // FileLock's reclaim guard, left behind only if a process crashed mid-acquire.
+        const guardPath = lockPath + '.reclaim';
+        const hadGuard = fs.existsSync(guardPath);
+        if (hadGuard) fs.rmdirSync(guardPath);
 
         if (!fs.existsSync(lockPath)) {
-          info(`No lock file found ${getGlyphs().dash} nothing to do`);
+          if (hadGuard) success('Removed stale lock recovery guard.');
+          else info(`No lock file found ${getGlyphs().dash} nothing to do`);
           return;
         }
 
