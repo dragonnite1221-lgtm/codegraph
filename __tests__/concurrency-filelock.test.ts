@@ -7,7 +7,7 @@
  * overrun by a second writer. Liveness, not age, must decide when the
  * owner PID is known; age is only the fallback for an unreadable PID.
  */
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
@@ -54,6 +54,38 @@ describe('FileLock staleness', () => {
     expect(fs.readFileSync(lockPath, 'utf-8')).toBe(String(process.pid));
     lock.release();
     expect(fs.existsSync(lockPath)).toBe(false);
+  });
+
+  it('does not let a second reclaimer inspect or delete a newly owned lock', () => {
+    const deadPid = 2147483646;
+    fs.writeFileSync(lockPath, String(deadPid));
+    const first = new FileLock(lockPath);
+    const second = new FileLock(lockPath);
+    const probe = vi.spyOn(first as unknown as { isProcessAlive(pid: number): boolean }, 'isProcessAlive');
+    probe.mockImplementation(() => {
+      expect(() => second.acquire()).toThrow(/locked by another process \(lock check in progress\)/);
+      expect(fs.readFileSync(lockPath, 'utf-8')).toBe(String(deadPid));
+      return false;
+    });
+
+    first.acquire();
+    expect(fs.readFileSync(lockPath, 'utf-8')).toBe(String(process.pid));
+    expect(() => second.acquire()).toThrow(/locked by another process/);
+    expect(fs.existsSync(lockPath + '.reclaim')).toBe(false);
+    first.release();
+    probe.mockRestore();
+  });
+
+  it('reports a crash-left recovery guard with the unlock recovery step', () => {
+    const guard = lockPath + '.reclaim';
+    fs.mkdirSync(guard);
+    ageFile(guard, 60 * 1000);
+    expect(() => new FileLock(lockPath).acquire()).toThrow(/crashed process.*codegraph unlock/);
+    expect(fs.existsSync(guard)).toBe(true);
+    fs.rmdirSync(guard);
+    const lock = new FileLock(lockPath);
+    lock.acquire();
+    lock.release();
   });
 
   it('falls back to age for an unreadable PID: fresh unreadable lock is respected', () => {
