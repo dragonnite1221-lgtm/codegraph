@@ -9,7 +9,8 @@ import * as fs from 'fs';
 import * as fsp from 'fs/promises';
 import { ExtractionError, ExtractionResult } from '../types';
 import { extractFromSource } from './extract-from-source';
-import { detectLanguage, isLanguageSupported } from './grammars';
+import { hasFatalExtractionError, shouldStoreParseResult } from './parse-result-predicates';
+import { detectLanguage, isLanguageSupported, isGrammarLoaded, loadGrammarsForLanguages } from './grammars';
 import { logWarn } from '../errors';
 import { validatePathWithinRoot } from '../utils';
 import type { IndexResult, OrchestratorApi } from './index';
@@ -31,12 +32,12 @@ export async function indexFiles(orch: OrchestratorApi, filePaths: string[]): Pr
       errors.push(...result.errors);
     }
 
-    if (result.nodes.length > 0) {
+    if (hasFatalExtractionError(result)) {
+      filesErrored++;
+    } else if (result.nodes.length > 0) {
       filesIndexed++;
       totalNodes += result.nodes.length;
       totalEdges += result.edges.length;
-    } else if (result.errors.some((e) => e.severity === 'error')) {
-      filesErrored++;
     } else {
       filesSkipped++;
     }
@@ -143,6 +144,9 @@ export async function indexFileWithContent(
   if (!isLanguageSupported(language)) {
     return { nodes: [], edges: [], unresolvedReferences: [], errors: [], durationMs: 0 };
   }
+  if (!isGrammarLoaded(language)) {
+    await loadGrammarsForLanguages([language]);
+  }
 
   // Extract from source. Use cached framework names if indexAll has run,
   // otherwise detect on the spot so single-file re-index paths still emit
@@ -151,7 +155,7 @@ export async function indexFileWithContent(
   const result = extractFromSource(relativePath, content, language, frameworkNames);
 
   // Store in database
-  if (result.nodes.length > 0 || result.errors.length === 0) {
+  if (shouldStoreParseResult(result)) {
     orch.storeExtractionResult(relativePath, content, language, stats, result);
   }
 

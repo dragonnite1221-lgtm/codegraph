@@ -6,7 +6,7 @@
 import type { FileRecord } from '../types';
 import { getGitChangedFiles, getGitVisibleFiles, shouldIncludeFile } from './file-scanner';
 import { findDriftedTrackedFiles, isRacyCapture } from './file-drift';
-import { readContentHashWithStats, isPathWithinRoot } from './sync-file-checks';
+import { readContentHashWithStats, isIndexableFile } from './sync-file-checks';
 import type { SyncOperationsContext, SyncPlan } from './sync-operations';
 
 /**
@@ -53,12 +53,20 @@ export function buildGitSyncPlan(context: SyncOperationsContext): SyncPlan | nul
 
   const added: string[] = [];
   const modified: string[] = [];
-  const removed: string[] = [];
+  const removed = new Set<string>();
   const staleMetadataRefresh: FileRecord[] = [];
 
   const trackedFiles = context.queries.getAllFiles();
   const trackedPaths = new Set(trackedFiles.map((f) => f.path));
   const gitFlagged = new Set([...gitChanges.modified, ...gitChanges.added, ...gitChanges.deleted]);
+
+  // Reconcile persisted files against the current Git-visible target set,
+  // including files that became excluded without a Git content change.
+  for (const tracked of trackedFiles) {
+    if (!gitVisible.has(tracked.path) || !shouldIncludeFile(tracked.path, context.config)) {
+      removed.add(tracked.path);
+    }
+  }
 
   // `git status` only diffs the working tree against the CURRENT
   // index/HEAD, so it stays silent about a tracked file whose content
@@ -88,7 +96,7 @@ export function buildGitSyncPlan(context: SyncOperationsContext): SyncPlan | nul
   for (const filePath of [...gitChanges.deleted, ...drift.removed]) {
     const tracked = context.queries.getFileByPath(filePath);
     if (tracked) {
-      removed.push(filePath);
+      removed.add(filePath);
     }
   }
 
@@ -96,8 +104,13 @@ export function buildGitSyncPlan(context: SyncOperationsContext): SyncPlan | nul
   // hash come from the same file descriptor (see readContentHashWithStats)
   // so a refresh below can never pair an old hash with a newer mtime/size.
   for (const filePath of [...gitChanges.modified, ...drift.modified]) {
-    const snapshot = readContentHashWithStats(context.rootDir, filePath);
+    const snapshot = readContentHashWithStats(context.rootDir, filePath, context.config.maxFileSize);
     if (snapshot === null) continue;
+
+    if (snapshot.oversized) {
+      if (context.queries.getFileByPath(filePath)) removed.add(filePath);
+      continue;
+    }
 
     const tracked = context.queries.getFileByPath(filePath);
     if (!tracked) {
@@ -112,11 +125,9 @@ export function buildGitSyncPlan(context: SyncOperationsContext): SyncPlan | nul
     }
   }
 
-  // Added (untracked-by-DB) files. indexFile has its own traversal gate
-  // too, but validating here keeps sync bookkeeping consistent with
-  // modified/deleted paths.
+  // Check metadata only: an oversized or missing new candidate is not work to index.
   for (const filePath of [...gitChanges.added, ...newlyVisible]) {
-    if (isPathWithinRoot(context.rootDir, filePath)) {
+    if (isIndexableFile(context.rootDir, filePath, context.config.maxFileSize)) {
       added.push(filePath);
     }
   }
@@ -132,7 +143,7 @@ export function buildGitSyncPlan(context: SyncOperationsContext): SyncPlan | nul
       newlyVisible.length,
     added,
     modified,
-    removed,
+    removed: [...removed],
     filesToIndex,
     changedFilePaths: filesToIndex,
     staleMetadataRefresh,
