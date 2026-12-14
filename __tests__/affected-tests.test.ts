@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as os from 'os';
 import * as path from 'path';
-import { buildAffectedTestMatcher, findAffectedTests, globToRegex, normalizeChangedFiles } from '../src/bin/affected-tests';
+import { buildAffectedTestMatcher, collectChangedFiles, findAffectedTests, globToRegex, normalizeChangedFiles } from '../src/bin/affected-tests';
 
 describe('buildAffectedTestMatcher', () => {
   it('normalizes CLI paths before graph lookup and rejects outside paths', () => {
@@ -13,6 +13,13 @@ describe('buildAffectedTestMatcher', () => {
     }
     expect(normalizeChangedFiles(['../../src/core.ts'], root, path.join(root, 'packages', 'app'))).toEqual(['src/core.ts']);
     expect(() => normalizeChangedFiles(['../outside.ts'], root, root)).toThrow(/outside the project/);
+  });
+
+  it('keeps stdin paths project-relative when invoked from a subdirectory', () => {
+    const root = path.join(os.tmpdir(), 'codegraph-affected-project');
+    const cwd = path.join(root, 'src');
+    expect(collectChangedFiles(['core.ts'], ['src/util.ts', './src\\api.ts'], root, cwd))
+      .toEqual(['src/core.ts', 'src/util.ts', 'src/api.ts']);
   });
 
   it('matches relative test directories without a leading slash', () => {

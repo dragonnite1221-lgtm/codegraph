@@ -69,6 +69,23 @@ export function normalizeChangedFiles(files: string[], projectPath: string, cwd 
   });
 }
 
+/**
+ * File arguments are typed relative to the invocation directory, while
+ * `git diff --name-only` output on stdin is relative to the repository root
+ * even when run from a subdirectory, so stdin paths resolve from the project.
+ */
+export function collectChangedFiles(
+  fileArgs: string[],
+  stdinFiles: string[],
+  projectPath: string,
+  cwd = process.cwd()
+): string[] {
+  return [
+    ...normalizeChangedFiles(fileArgs, projectPath, cwd),
+    ...normalizeChangedFiles(stdinFiles, projectPath, projectPath),
+  ];
+}
+
 export function findAffectedTests(
   changedFiles: string[],
   graph: FileDependentsGraph,

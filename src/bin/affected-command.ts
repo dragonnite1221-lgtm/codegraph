@@ -3,7 +3,7 @@ import * as fs from 'fs';
 
 import { isInitialized } from '../directory';
 
-import { findAffectedTests, normalizeChangedFiles } from './affected-tests';
+import { collectChangedFiles, findAffectedTests } from './affected-tests';
 import { chalk, error, info, parseIntOption } from './cli-output';
 
 type CommandDeps = {
@@ -37,23 +37,23 @@ export function registerAffectedCommand(program: Command, deps: CommandDeps): vo
           process.exit(1);
         }
 
-        const changedFiles: string[] = [...(fileArgs || [])];
+        const stdinFiles: string[] = [];
 
         if (options.stdin) {
           const stdinData = fs.readFileSync(0, 'utf-8');
-          const stdinFiles = stdinData.split('\n').map(f => f.trim()).filter(Boolean);
-          changedFiles.push(...stdinFiles);
+          stdinFiles.push(...stdinData.split('\n').map(f => f.trim()).filter(Boolean));
         }
+
+        const changedFiles = collectChangedFiles(fileArgs || [], stdinFiles, projectPath);
 
         if (changedFiles.length === 0) {
           if (!options.quiet) info('No files provided. Use file arguments or --stdin.');
           process.exit(0);
         }
 
-        const normalizedFiles = normalizeChangedFiles(changedFiles, projectPath);
         const { default: CodeGraph } = await deps.loadCodeGraph();
         const cg = await CodeGraph.open(projectPath);
-        const result = findAffectedTests(normalizedFiles, cg, {
+        const result = findAffectedTests(changedFiles, cg, {
           maxDepth: parseIntOption(options.depth, 5),
           filter: options.filter,
         });
