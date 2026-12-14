@@ -15,8 +15,10 @@ export function extractVueRoutes(filePath: string): FrameworkExtractionResult {
 
     // Detect Nuxt page routes (pages/ directory)
     const pagesIndex = normalized.indexOf('/pages/');
-    if (pagesIndex !== -1 && normalized.endsWith('.vue')) {
-      const routePath = filePathToNuxtRoute(normalized, pagesIndex + '/pages/'.length);
+    const pagesStart = normalized.startsWith('pages/') ? 'pages/'.length
+      : pagesIndex === -1 ? -1 : pagesIndex + '/pages/'.length;
+    if (pagesStart !== -1 && normalized.endsWith('.vue')) {
+      const routePath = filePathToNuxtRoute(normalized, pagesStart);
       if (routePath !== null) {
         nodes.push({
           id: `route:${filePath}:${routePath}:1`,
@@ -142,7 +144,7 @@ export function filePathToNuxtRoute(normalized: string, afterPagesStart: number)
   const withoutExt = afterPages.replace(/\.vue$/, '');
 
   // Remove /index suffix (index.vue -> parent route)
-  const withoutIndex = withoutExt.replace(/\/index$/, '');
+  const withoutIndex = withoutExt === 'index' ? '' : withoutExt.replace(/\/index$/, '');
 
   // Convert Nuxt param syntax [param] to :param
   let route = '/' + withoutIndex
