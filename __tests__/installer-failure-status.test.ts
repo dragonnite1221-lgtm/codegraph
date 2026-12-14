@@ -10,6 +10,13 @@ vi.mock('../src/installer/installer-flow', () => ({
 
 import { runInstallerWithOptions } from '../src/installer';
 
+const noop = () => {};
+const clack = {
+  intro: noop, outro: noop, note: noop, cancel: noop, isCancel: () => false,
+  log: { warn: noop, error: noop, success: noop, info: noop },
+} as unknown as typeof import('@clack/prompts');
+const loadClack = async () => clack;
+
 it('reports target failures after continuing and skips initialization when all fail', async () => {
   const failed = {
     id: 'claude', displayName: 'Claude', supportsLocation: () => true,
@@ -21,11 +28,15 @@ it('reports target failures after continuing and skips initialization when all f
   };
 
   state.targets = [failed];
-  await expect(runInstallerWithOptions({ yes: true, location: 'local' })).rejects.toThrow(/installation incomplete/);
+  await expect(runInstallerWithOptions({ yes: true, location: 'local' }, loadClack)).rejects.toThrow(/installation incomplete/);
   expect(state.initialized).toBe(0);
 
   state.targets = [failed, succeeded];
-  await expect(runInstallerWithOptions({ yes: true, location: 'local' })).rejects.toThrow(/installation incomplete/);
+  await expect(runInstallerWithOptions({ yes: true, location: 'local' }, loadClack)).rejects.toThrow(/installation incomplete/);
   expect(state.calls).toEqual(['failed', 'failed', 'succeeded']);
   expect(state.initialized).toBe(1);
+
+  state.targets = [succeeded];
+  await expect(runInstallerWithOptions({ yes: true, location: 'local' }, loadClack)).resolves.toBeUndefined();
+  expect(state.initialized).toBe(2);
 });
