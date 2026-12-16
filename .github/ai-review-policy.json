@@ -3,7 +3,19 @@
   "mechanism": "manual-local-cli",
   "active_family": "gemini-flash",
   "selection": "latest-available-from-live-catalog",
-  "future_family": "claude-sonnet",
-  "future_requires": "verified read-only quota recovery; never a paid test invocation",
+  "families": {
+    "gemini-flash": {
+      "pattern": "^gemini-(\\d+(?:[.-]\\d+)*)-(?:flash|neon|nano)(?:-(low|medium|high|xhigh|max))?$",
+      "other_tiers": "^gemini-(?:(?:\\d+(?:[.-]\\d+)*)-(?:carbon|hydrogen|argon)(?:-(?:low|medium|high|xhigh|max))?|pro-orchestrator(?:-(?:nano|neon|carbon|argon))?)$",
+      "quota_label": "Gemini Models"
+    },
+    "claude-sonnet": {
+      "pattern": "^claude-sonnet-(\\d+(?:[.-]\\d+)*)(?:-(low|medium|high|xhigh|max))?$",
+      "other_tiers": "^claude-(?:opus|haiku)-(?:\\d+(?:[.-]\\d+)*)(?:-(?:low|medium|high|xhigh|max))?$",
+      "quota_label": "Claude and GPT models"
+    }
+  },
+  "fallback_family": "claude-sonnet",
+  "fallback_requires": "a read-only `agy usage` snapshot from the review session: active family at 0% weekly and the fallback above 0% as read from the kept output itself, the snapshot time within six hours of the reviewed head, and a sha256 over the whole evidence record; never a paid test invocation",
   "version_pin": null
 }
