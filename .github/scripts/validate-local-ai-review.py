@@ -136,7 +136,8 @@ def validate():
     assert not unread, f'Catalog entries no family or other tier names: {sorted(unread)}'
     head = evidence['reviewed_fix_head']
     baseline = evidence['baseline']
-    assert re.fullmatch(r'[0-9a-f]{40}', head) and re.fullmatch(r'[0-9a-f]{40}', baseline)
+    assert re.fullmatch(r'[0-9a-f]{40}', head), 'Reviewed head is not a full commit id'
+    assert re.fullmatch(r'[0-9a-f]{40}', baseline), 'Baseline is not a full commit id'
     expected_base = os.environ.get('EXPECTED_REVIEW_BASE') or git('merge-base', 'HEAD', 'origin/main').decode().strip()
     assert baseline == expected_base, 'Evidence baseline differs from PR base'
     assert git('merge-base', '--is-ancestor', head, 'HEAD') == b''

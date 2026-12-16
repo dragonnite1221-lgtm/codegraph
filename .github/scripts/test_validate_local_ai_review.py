@@ -271,15 +271,17 @@ class ReviewEvidenceTests(unittest.TestCase):
                     review.validate()
 
     def test_rejects_a_reviewed_head_that_is_not_a_commit_id(self):
-        self.evidence['reviewed_fix_head'] = 'HEAD~1'
-        self.save()
-        with self.assertRaises(AssertionError):
-            review.validate()
+        for head in ('HEAD~1', '--output=x'):
+            with self.subTest(head=head):
+                self.evidence['reviewed_fix_head'] = head
+                self.save()
+                with self.assertRaisesRegex(AssertionError, 'Reviewed head is not a full commit id'):
+                    review.validate()
 
     def test_rejects_a_baseline_that_is_not_a_commit_id(self):
         self.evidence['baseline'] = '--output=x'
         self.save()
-        with self.assertRaises(AssertionError):
+        with self.assertRaisesRegex(AssertionError, 'Baseline is not a full commit id'):
             review.validate()
 
     def test_rejects_editing_the_review_result_after_the_snapshot(self):
