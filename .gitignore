@@ -51,3 +51,7 @@ test_frameworks
 test-languages/
 
 nul
+
+# Python bytecode from the review validators
+__pycache__/
+*.pyc
